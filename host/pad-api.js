@@ -49,6 +49,18 @@ export class WechatPadClient {
     return bot?.online ? response : { ok: false, data: response.data, error: '机器人离线或账号不存在' };
   }
   loginUserInfo() { return this.request('get_self_info', {}); }
+  async groupNames(chatIds, { signal } = {}) {
+    const requested = new Set(chatIds);
+    const response = await this.request('wechat.get_group_details', { ChatRoomWxIdList: chatIds }, { signal, timeoutMs: 3000 });
+    const names = new Map();
+    if (!response.ok || !Array.isArray(response.data?.contactList)) return names;
+    const str = value => typeof value === 'string' ? value : typeof value?.str === 'string' ? value.str : '';
+    for (const row of response.data.contactList) {
+      const id = str(row?.userName), name = str(row?.nickName).trim();
+      if (requested.has(id) && name && name !== id) names.set(id, name.slice(0, 120));
+    }
+    return names;
+  }
 }
 
 /** Reply chunks keep their existing spacing independent from transport. */

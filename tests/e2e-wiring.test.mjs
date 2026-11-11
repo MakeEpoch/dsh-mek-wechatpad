@@ -11,7 +11,12 @@ test('OneBot WS: account isolation, HTTP probe, shared token and standard messag
   const server = createServer(async (req, res) => {
     const chunks = []; for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks)); calls.push({ path: req.url, token: req.headers.authorization, body });
-    const data = body.action === 'get_self_info' ? { user_id: 'bot', user_name: 'Bot', user_displayname: '' }
+    const data = body.action === 'wechat.get_group_details' ? { contactList: [
+      { userName: { str: 'two@chatroom' }, nickName: { str: ' 第二群 ' } },
+      { userName: { str: 'unrelated@chatroom' }, nickName: { str: 'Other group' } },
+      { userName: 'one@chatroom', nickName: '第一群' },
+      { userName: 'unnamed@chatroom', nickName: { str: '' } },
+    ] } : body.action === 'get_self_info' ? { user_id: 'bot', user_name: 'Bot', user_displayname: '' }
       : { good: true, bots: [{ self: { platform: 'wechat', user_id: 'bot' }, online: true }] };
     res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ status: 'ok', retcode: 0, data, message: '', echo: body.echo }));
   });
@@ -33,6 +38,13 @@ test('OneBot WS: account isolation, HTTP probe, shared token and standard messag
   await Promise.race([messageReady, new Promise((_, reject) => setTimeout(() => reject(new Error('WS did not deliver')), 2000).unref())]);
   assert.equal(auth, 'Bearer secret'); assert.equal(messages.length, 1); assert.equal(messages[0].messageId, '9007199254740993');
   assert.equal((await connection.test()).ok, true);
+  const groupIds = ['one@chatroom', 'two@chatroom', 'unnamed@chatroom'];
+  const lookups = await Promise.all([connection.groupNames(groupIds), connection.groupNames(groupIds)]);
+  const expected = new Map([['one@chatroom', '第一群'], ['two@chatroom', '第二群']]);
+  assert.deepEqual(lookups, [expected, expected]);
+  await connection.groupNames(groupIds);
+  assert.deepEqual(calls.filter(c => c.body.action === 'wechat.get_group_details').map(c => c.body.params),
+    [{ ChatRoomWxIdList: groupIds }], 'concurrent and repeated panel reads share one lookup');
   assert.ok(calls.some(c => c.body.action === 'get_self_info' && c.token === 'Bearer secret'));
   assert.ok(calls.every(c => c.path === '/'));
 });

@@ -27,6 +27,8 @@ export class PadConnection {
   #transport = null;
   #stopped = true;
   #lastError = '';
+  #groupNamesPending = null;
+  #groupNamesRetryAt = new Map();
 
   /**
    * @param {object} options
@@ -64,6 +66,23 @@ export class PadConnection {
     this.#sender = null;
     this.#client = null;
     this.#handlers = null;
+  }
+
+  async groupNames(chatIds, { signal } = {}) {
+    if (!this.#client || this.#stopped || !this.#transport?.connected) return new Map();
+    if (this.#groupNamesPending) return this.#groupNamesPending;
+    const now = Date.now();
+    for (const [id, expiry] of this.#groupNamesRetryAt) if (expiry <= now) this.#groupNamesRetryAt.delete(id);
+    const batch = chatIds.filter(id => id.endsWith('@chatroom') && !this.#groupNamesRetryAt.has(id)).slice(0, 100);
+    if (!batch.length) return new Map();
+    this.#groupNamesPending = this.#client.groupNames(batch, { signal });
+    try {
+      const names = await this.#groupNamesPending;
+      for (const id of batch) this.#groupNamesRetryAt.set(id, Date.now() + (names.has(id) ? 600_000 : 60_000));
+      return names;
+    } finally {
+      this.#groupNamesPending = null;
+    }
   }
 
   /**

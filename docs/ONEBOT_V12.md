@@ -31,7 +31,7 @@
 
 登录生命周期使用 `wechat.account.create/bind/list/get_qr/check_login/status/logout/delete`，账号记录标识为 `account_id`，与访问 Token 区分。
 
-过渡期显式能力包括 `wechat.get_contacts_page`、`wechat.get_contact_details`、`wechat.get_group_details`、`wechat.get_group_members`、`wechat.get_enterprise_contact`、`wechat.get_profile`、`wechat.get_login_status`，以及旧历史媒体归档需要的 download/upload/send_app_message/send_emoji 动作。能力列表以 `get_supported_actions` 为准。原生参数只出现在这些扩展里，普通收发使用标准动作。
+过渡期显式能力包括 `wechat.get_contacts_page`、`wechat.get_contact_details`、`wechat.get_group_details`、`wechat.get_group_members`、`wechat.get_enterprise_contact`、`wechat.get_profile`、`wechat.get_login_status`，以及旧历史媒体归档需要的 download/upload/send_app_message/send_emoji 动作。能力列表以 `get_supported_actions` 为准。原生参数只出现在这些扩展里，普通收发使用标准动作。Bot 群关联设置通过 `wechat.get_group_details` 批量补齐已有候选的名称，只保留对应群 ID 和名称，不保存群成员资料；查询失败不阻止读取或解除现有绑定。
 
 替换底层服务时实现 `bridgeapi.Provider`；微信标准能力、上述实际使用的扩展由服务端转换。后台历史富消息处理仍会消费 source / 扩展，是后续继续标准化的明确边界，不能宣称完全零成本替换所有微信特性。
 

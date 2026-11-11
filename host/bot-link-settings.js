@@ -13,7 +13,7 @@ export function linkConnectionState(config, status, provider) {
   return 'disconnected';
 }
 
-export function createBotLinkSettings({ links, config, statuses, chats, update }) {
+export function createBotLinkSettings({ links, config, statuses, chats, groupNames, update }) {
   const connections = target => {
     const settings = config(), live = statuses();
     return ['pad', 'weixin'].filter(provider => target.kind !== 'room' || provider === 'pad').map(provider => ({
@@ -25,16 +25,28 @@ export function createBotLinkSettings({ links, config, statuses, chats, update }
   const view = async target => {
     await links.validateTarget(target);
     const store = await links.view(), items = new Map();
+    const byChat = new Map(store.links.map(link => [JSON.stringify([link.provider, link.chatId]), link]));
     for (const row of [...await chats(), ...store.links]) {
       if (!['pad', 'weixin'].includes(row.provider) || typeof row.chatId !== 'string' || !row.chatId) continue;
       if (row.provider === 'weixin' && row.chatId.endsWith('@chatroom')) continue;
-      if (isGroup(row) !== (target.kind === 'room')) continue;
+      const group = isGroup(row);
+      if (group !== (target.kind === 'room')) continue;
       const key = JSON.stringify([row.provider, row.chatId]);
-      const binding = store.links.find(link => link.provider === row.provider && link.chatId === row.chatId);
-      if (!items.has(key)) items.set(key, { provider: row.provider, chatId: row.chatId, label: row.label || row.chatId,
+      const binding = byChat.get(key), existing = items.get(key);
+      const label = group && row.label === `微信 · ${row.chatId}` ? row.chatId : row.label || row.chatId;
+      if (existing) {
+        if (group && existing.label === row.chatId) existing.label = label;
+      } else items.set(key, { provider: row.provider, chatId: row.chatId, label,
         linkedHere: !!binding && same(binding.target, target), linkedElsewhere: !!binding && !same(binding.target, target) });
     }
-    return { status: 'ready', revision: store.revision, connections: connections(target), chats: [...items.values()],
+    const candidates = [...items.values()];
+    const live = connections(target);
+    if (target.kind === 'room' && live.some(row => row.provider === 'pad' && row.state === 'ready') && candidates.length) {
+      const priority = [...candidates].sort((a, b) => Number(b.linkedHere) - Number(a.linkedHere));
+      const names = await groupNames?.(priority.map(row => row.chatId));
+      for (const row of candidates) row.label = names?.get(row.chatId) || row.label;
+    }
+    return { status: 'ready', revision: store.revision, connections: live, chats: candidates,
       deliveryFailed: Boolean(store.lastError),
       links: store.links.filter(link => same(link.target, target)).map(({ provider, chatId }) => ({ provider, chatId })) };
   };

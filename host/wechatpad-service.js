@@ -110,6 +110,13 @@ class SingleConnectionService {
     return this.#config;
   }
 
+  async groupNames(chatIds) {
+    if (!this.#config.enabled || this.#disposed) return new Map();
+    const signal = this.#mediaLifetime.signal;
+    const names = await this.#connection?.groupNames?.(chatIds, { signal });
+    return signal.aborted ? new Map() : names ?? new Map();
+  }
+
   reconfigure(config) {
     this.#rawConfig = config;
     this.#config = resolveConfig(config);
@@ -1029,6 +1036,13 @@ export class WechatPadService {
         ...this.listSeenGroups().items.map(row => ({ provider: 'pad', chatId: row.chatId })),
         ...this.#readConfig().allowedGroups.map(chatId => ({ provider: 'pad', chatId })),
       ],
+      groupNames: async chatIds => {
+        const names = await this.#services.get('pad')?.groupNames(chatIds);
+        if (names?.size) {
+          await this.#chatDirectory.noteGroupNames(names).catch(() => this.#options.logger?.('warn', '保存微信群名称失败'));
+        }
+        return names;
+      },
       update: payload => this.updateBotLink(payload),
     });
     const ids = new Set([this.#config.provider, ...this.#config.enabledProviders]);

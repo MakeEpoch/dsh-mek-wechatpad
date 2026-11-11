@@ -142,8 +142,12 @@ test('discovered robot users persist without message bodies or protocol context 
   await directory.note('pad', { chatId: 'team@chatroom', isGroup: true, senderName: 'Member name' });
   const disk = await readFile(join(f.directory, 'known-chats.json'), 'utf8');
   assert.equal(disk.includes('private'), false);
-  const restored = new ChatDirectory(f.directory);
+  let restored = new ChatDirectory(f.directory);
   assert.deepEqual(await restored.list(), [{ provider: 'weixin', chatId: 'opaque-open-id', label: 'Fixture user' }, { provider: 'pad', chatId: 'team@chatroom', label: 'team@chatroom' }]);
+  await restored.noteGroupNames(new Map([['team@chatroom', '项目讨论']]));
+  await restored.note('pad', { chatId: 'team@chatroom', isGroup: true, groupName: 'team@chatroom', senderName: 'Member name' });
+  restored = new ChatDirectory(f.directory);
+  assert.equal((await restored.list()).find(row => row.chatId === 'team@chatroom').label, '项目讨论');
 });
 
 test('linked private messages forward interrupt preferences and activity tracking, while groups remain queued', async t => {

@@ -15,16 +15,25 @@ export class ChatDirectory {
     void this.#ready.catch(() => {});
   }
   note(provider, message) {
+    return this.#note(provider, [[message.chatId, message.isGroup ? message.groupName : message.senderName]]);
+  }
+  noteGroupNames(names) { return this.#note('pad', names); }
+  #note(provider, rows) {
     const pending = this.#writes.then(async () => {
       await this.#ready;
-      const chatId = message.chatId;
-      if (!['pad', 'weixin'].includes(provider) || typeof chatId !== 'string' || !chatId.trim() || chatId.length > 256) return;
-      const key = JSON.stringify([provider, chatId]);
-      const name = message.isGroup ? message.groupName : message.senderName;
-      const label = (typeof name === 'string' && name.trim() ? name.trim() : this.#rows.get(key)?.label || chatId).slice(0, 120);
-      if (this.#rows.get(key)?.label === label) return;
-      const next = new Map(this.#rows);
-      next.delete(key);next.set(key, { provider, chatId, label });
+      if (!['pad', 'weixin'].includes(provider)) return;
+      let next;
+      for (const [chatId, name] of rows) {
+        if (typeof chatId !== 'string' || !chatId.trim() || chatId.length > 256) continue;
+        const key = JSON.stringify([provider, chatId]);
+        const previous = (next ?? this.#rows).get(key);
+        const cleanName = typeof name === 'string' ? name.trim() : '';
+        const label = cleanName && cleanName !== chatId ? cleanName.slice(0, 120) : previous?.label || chatId;
+        if (previous?.label === label) continue;
+        next ??= new Map(this.#rows);
+        next.delete(key); next.set(key, { provider, chatId, label });
+      }
+      if (!next) return;
       while (next.size > 1000) next.delete(next.keys().next().value);
       await mkdir(this.#directory, { recursive: true, mode: 0o700 });
       const temp = join(this.#directory, `.known-chats-${randomUUID()}.tmp`);
