@@ -58,6 +58,7 @@ export class ConversationCatalog {
   #groupNames = new Map();
   #currentSessions = new Map();
   #pending = new Map();
+  #listeners = new Set();
   #writes = Promise.resolve();
   #path;
   ready;
@@ -198,7 +199,8 @@ export class ConversationCatalog {
   async register(sessionId, details, { isCurrent = () => true } = {}) {
     await this.ready;
     if (!isCurrent()) return;
-    const row = this.#items.get(sessionId) ?? this.#row(sessionId, details);
+    const existing = this.#items.get(sessionId);
+    const row = existing ?? this.#row(sessionId, details);
     if (row.groupKey !== JSON.stringify([details.provider, details.chatId]))
       throw new Error('微信会话归属不匹配');
     this.#items.set(sessionId, row);
@@ -214,14 +216,25 @@ export class ConversationCatalog {
       }
       throw error;
     }
+    if (!existing) this.#publish([row]);
+  }
+  #display(row) {
+    return { ...row, label: this.#groupNames.get(row.groupKey) ?? row.label };
+  }
+  #publish(rows) {
+    if (!rows.length || !this.#listeners.size) return;
+    const items = rows.map(row => this.#display(row));
+    for (const listener of this.#listeners) listener(items);
+  }
+  follow(snapshot, patch) {
+    snapshot([...this.#items.values()].map(row => this.#display(row)));
+    this.#listeners.add(patch);
+    return () => this.#listeners.delete(patch);
   }
   async list() {
     await this.ready;
     return {
-      items: [...this.#items.values()].map((row) => ({
-        ...row,
-        label: this.#groupNames.get(row.groupKey) ?? row.label,
-      })),
+      items: [...this.#items.values()].map(row => this.#display(row)),
     };
   }
   async renameGroup(groupKey, name) {
@@ -247,6 +260,10 @@ export class ConversationCatalog {
         else this.#groupNames.set(groupKey, previous);
       }
       throw new Error('分组名称保存失败，请重试', { cause: error });
+    }
+    if (previous !== label && this.#listeners.size) {
+      this.#publish([...this.#items.values()].filter(row =>
+        row.groupKey === groupKey && (previous ?? row.label) !== this.#display(row).label));
     }
     return this.list();
   }

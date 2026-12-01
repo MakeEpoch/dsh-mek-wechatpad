@@ -15,6 +15,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths';
 import { Config, outboundTarget, resolveConfig } from './config.js';
 import { registerManagementRpc } from './management-rpc.js';
+import { conversationCatalogFor } from './conversations.js';
 import {
   describeSettingsEntry, panelReadModel, persistedFormValue, resetPanelSettings, savePanelSettings,
 } from './settings-bridge.js';
@@ -46,6 +47,20 @@ export function apply(ctx, raw) {
   // let `resolveConfig` unwrap the references where values are needed.
   const config = raw && typeof raw === 'object' ? raw : Config({});
   const logger = makeLogger(ctx);
+  ctx.inject?.(['mekEvents'], scope => {
+    const events = scope.get('mekEvents');
+    if (events?.version !== 1) return;
+    const byId = items => Object.fromEntries(items.map(row => [row.sessionId, row]));
+    scope.effect(() => events.register('wechatpad.conversations', async (output, { signal }) => {
+      const catalog = conversationCatalogFor(ctx, { logger });
+      await catalog.ready;
+      if (signal.aborted) return;
+      return catalog.follow(
+        rows => output.snapshot('conversations', byId(rows)),
+        rows => output.patch('conversations', 'conversations-patch', byId(rows)),
+      );
+    }), 'wechatpad: MEK conversation topic');
+  });
   // Register on the actual Agent scope; Host services may not exist here.
   installOutboundArtifactTool(ctx, { onRegistered: (sessionId) => logger('info', `微信附件工具及指导已挂载：${sessionId}`) });
 

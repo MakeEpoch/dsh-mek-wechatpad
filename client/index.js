@@ -1145,11 +1145,33 @@ export function WechatPadSettings({ t, connection, locale }) {
  * @param {import('@deepseek-ai/cordis').Context} ctx browser plugin Context.
  */
 export function apply(ctx) {
+  const initial = ctx.get?.('mekEvents');
+  let events = initial?.version === 1 ? initial : undefined;
+  const watchers = new Set();
+  const select = next => {
+    if (events === next) return;
+    events = next;
+    for (const watcher of watchers) watcher(events);
+  };
+  ctx.inject?.(['mekEvents'], scope => {
+    const service = scope.get('mekEvents');
+    if (service?.version !== 1) return;
+    scope.effect(() => {
+      select(service);
+      return () => select(undefined);
+    }, 'wechatpad: shared MEK events');
+  });
+  const watchEvents = watcher => {
+    watchers.add(watcher);
+    watcher(events);
+    return () => watchers.delete(watcher);
+  };
   ctx.effect(() => installConversationGroups(ctx,
     (signal) => callRpc(ctx.connection, 'conversations.list', {}, signal),
     (groupKey, name) => callRpc(ctx.connection, 'conversations.renameGroup', { groupKey, name }),
     () => callRpc(ctx.connection, 'settings.get', {}),
-    (patch, expectedRevision) => callRpc(ctx.connection, 'settings.update', { patch, expectedRevision })), 'wechatpad: conversation groups');
+    (patch, expectedRevision) => callRpc(ctx.connection, 'settings.update', { patch, expectedRevision }),
+    typeof ctx.inject === 'function' ? watchEvents : undefined), 'wechatpad: conversation groups');
   const stopLocale = ctx.locale.register(LOCALE_NAMESPACE, { zh: ZH, en: EN });
   const t = createTranslator(ctx.locale.bind(LOCALE_NAMESPACE));
 

@@ -319,38 +319,60 @@ export function PeerGroupedTrees({ NativeTree, treeProps, records, onRename, onS
       : null,
   );
 }
-export function wrapConversationBrowser(Browser, readRecords, renameGroup, readSettings, updateSettings) {
+export function wrapConversationBrowser(Browser, readRecords, renameGroup, readSettings, updateSettings, watchEvents) {
   return function ConversationBrowser(props) {
     const [records, setRecords] = useState([]);
     const [settingsPeer, setSettingsPeer] = useState(null);
     const revision = useRef(0);
+    const streaming = useRef(false);
     const onRename = async (key, name) => {
       ++revision.current;
       const result = await renameGroup(key, name);
       ++revision.current;
-      setRecords(result.items ?? []);
+      if (!streaming.current) setRecords(result.items ?? []);
     };
     useEffect(() => {
-      const controller = new AbortController();
-      let running = false;
-      const refresh = async () => {
-        if (running) return;
-        running = true;
-        const version = revision.current;
-        try {
-          const result = await readRecords(controller.signal);
-          if (!controller.signal.aborted && version === revision.current)
-            setRecords(result.items ?? []);
-        } catch {
-        } finally {
-          running = false;
-        }
+      let stop;
+      const poll = () => {
+        const controller = new AbortController();
+        let running = false;
+        const refresh = async () => {
+          if (running) return;
+          running = true;
+          const version = revision.current;
+          try {
+            const result = await readRecords(controller.signal);
+            if (!controller.signal.aborted && version === revision.current) setRecords(result.items ?? []);
+          } catch {
+          } finally {
+            running = false;
+          }
+        };
+        void refresh();
+        const timer = setInterval(refresh, 10000);
+        return () => { controller.abort(); clearInterval(timer); };
       };
-      void refresh();
-      const timer = setInterval(refresh, 10000);
+      const select = events => {
+        stop?.();
+        stop = undefined;
+        streaming.current = Boolean(events);
+        if (!events) {
+          stop = poll();
+          return;
+        }
+        let rows = {};
+        stop = events.subscribe('wechatpad.conversations', (event, data) => {
+          if (event === 'conversations') rows = data;
+          else if (event === 'conversations-patch') rows = { ...rows, ...data };
+          else return;
+          setRecords(Object.values(rows));
+        });
+      };
+      if (!watchEvents) return poll();
+      const unwatch = watchEvents(select);
       return () => {
-        controller.abort();
-        clearInterval(timer);
+        unwatch();
+        stop?.();
       };
     }, []);
     const tree = Browser(props);
@@ -462,7 +484,7 @@ function mirrorChildren(ctx, children) {
     for (const stop of cleanup.reverse()) stop();
   };
 }
-export function installConversationGroups(ctx, readRecords, renameGroup, readSettings, updateSettings) {
+export function installConversationGroups(ctx, readRecords, renameGroup, readSettings, updateSettings, watchEvents) {
   if (
     typeof ctx.slots.entries !== 'function' ||
     typeof ctx.slots.subscribe !== 'function'
@@ -496,6 +518,7 @@ export function installConversationGroups(ctx, readRecords, renameGroup, readSet
       renameGroup,
       readSettings,
       updateSettings,
+      watchEvents,
     );
     stopEntry = ctx.slots.register(options, function GroupedBrowser(props) {
       const renderSlot = props.renderSlot;

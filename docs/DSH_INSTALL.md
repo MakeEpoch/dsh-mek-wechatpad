@@ -22,6 +22,8 @@ DSH_ESBUILD_MODULE=/path/to/node_modules/esbuild npm run build
 
 ## 2. 安装
 
+需要禁用侧栏微信分组定时刷新时，在同一个 Web profile 中启用 `dsh-mek-events`。侧栏会收到新增会话和分组改名的推送，断线后重新同步。独立安装时继续使用兼容刷新；设置页和扫码登录使用各自的刷新机制。
+
 ```sh
 node scripts/install-web.mjs --dry-run   # 先看计划
 npm run install:dsh:web
