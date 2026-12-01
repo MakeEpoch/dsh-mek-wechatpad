@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import { extractReplyMedia } from '../host/reply-media.js';
-import { installOutboundArtifactTool, OutboundArtifactRegistry } from '../host/vendor/artifact.js';
+import { extractReplyMedia } from '../packages/dsh-mek-im-base/host/reply-media.js';
+import { installOutboundArtifactTool, OutboundArtifactRegistry } from '../packages/dsh-mek-im-base/host/vendor/artifact.js';
 
 test('explicit attachment syntax handles relative/absolute image and document paths and Hermes markers', () => {
   const result = extractReplyMedia('说明\n![日落湖景](sunset.png)\n[报告](<report v2.pdf>)\n<wximg>/tmp/a.png</wximg>\nMEDIA: /tmp/a.png\n结束', '/work');

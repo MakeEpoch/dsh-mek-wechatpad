@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPadWsUrl, unwrapPadFrame } from '../host/pad-feed.js';
-import { decodeOneBot } from '../host/onebot-message.js';
+import { buildPadWsUrl, unwrapPadFrame } from '../packages/dsh-mek-im-wechatpad/host/pad-feed.js';
+import { decodeOneBot } from '../packages/dsh-mek-im-wechatpad/host/onebot-message.js';
 
 test('OneBot subscription uses the standard root without leaking query credentials', () => {
   const url = new URL(buildPadWsUrl({ baseUrl: 'http://wechat-bot:8062', token: 'secret', wxid: 'bot' }));

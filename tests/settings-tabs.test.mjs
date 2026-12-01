@@ -108,11 +108,11 @@ const goodRpc = {
   async call(channel, endpoint, payload) {
     calls.push({ channel, endpoint, payload });
     assert.equal(channel, '/api', 'the panel must use the shared /api carrier');
-    assert.equal(endpoint, 'dsh-wechatpad', 'endpoint must not carry a leading slash');
+    assert.equal(endpoint, 'dsh-mek-im-base', 'endpoint must not carry a leading slash');
     const { method } = payload;
     const body = payload.payload ?? {};
     if (method === 'settings.get') {
-      return reply({ settings: { ...saved }, defaults: { requestTimeoutSeconds: 20, weixinBotType: '3' }, entryId: 'wechatpad', revision: 7, readable: true });
+      return reply({ settings: { ...saved }, defaults: { requestTimeoutSeconds: 20, weixinBotType: '3' }, entryId: 'mek-im-base', revision: 7, readable: true });
     }
     if (method === 'status.get') {
       return reply({
@@ -211,7 +211,7 @@ function makeContext(locale = 'zh') {
   };
 }
 
-const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+const bundle = readFileSync(new URL('../packages/dsh-mek-im-base/lib/client.js', import.meta.url), 'utf8');
 dom.window.__ModuleLoader__ = {
   load({ id, factory }) {
     loaderCall = { id };
@@ -227,7 +227,7 @@ dom.window.__ModuleLoader__ = {
 };
 
 new Function('window', 'document', bundle)(dom.window, dom.window.document);
-assert.equal(loaderCall.id, 'dsh-mek-wechatpad');
+assert.equal(loaderCall.id, 'dsh-mek-im-base');
 const dispose = dom.window.pluginExports.apply(makeContext('zh'));
 assert.equal(registrations.length, 1, 'exactly one settings section registers');
 

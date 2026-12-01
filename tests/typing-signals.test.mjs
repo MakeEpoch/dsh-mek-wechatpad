@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TypingSignals } from '../host/typing-signals.js';
+import { TypingSignals } from '../packages/dsh-mek-im-base/host/typing-signals.js';
 const settle = async () => { for (let n = 0; n < 8; n++) await new Promise(resolve => setImmediate(resolve)); };
 
 test('typing leases start, refresh and stop only after the last ordinary/linked owner releases', async t => {

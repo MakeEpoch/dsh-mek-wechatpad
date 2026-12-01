@@ -1,3 +1,5 @@
+import { createPadConnection } from '../packages/dsh-mek-im-wechatpad/host/pad.js';
+const factories = new Map([['pad', createPadConnection]]);
 import { eventFromNative, actionReply, fakeProviderHttp } from './onebot-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +8,7 @@ import { createRequire } from 'node:module';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
-import { WechatPadService } from '../host/wechatpad-service.js';
+import { ImService } from '../packages/dsh-mek-im-base/host/im-service.js';
 
 const { WebSocketServer } = createRequire(import.meta.url)('ws');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -24,8 +26,8 @@ async function fixture(t, { legacyFile, groupConfig = {} } = {}) {
   const previousHome = process.env.DSH_HOME;
   process.env.DSH_HOME = testHome;
   if (legacyFile) {
-    await mkdir(join(testHome, 'wechatpad'));
-    await writeFile(join(testHome, 'wechatpad', 'bindings.json'), legacyFile);
+    await mkdir(join(testHome, 'mek-im'));
+    await writeFile(join(testHome, 'mek-im', 'bindings.json'), legacyFile);
   }
   const sent = [],
     calls = [],
@@ -101,7 +103,7 @@ async function fixture(t, { legacyFile, groupConfig = {} } = {}) {
     incomingMessageMode: { get: () => values.mode },
     ...groupConfig,
   };
-  service = new WechatPadService({ ctx, config });
+  service = new ImService({ ctx, factories, config });
   await service.start();
   let id = 0;
   const push = (text) => {
@@ -141,7 +143,7 @@ async function fixture(t, { legacyFile, groupConfig = {} } = {}) {
       await service.dispose();
       events = new Context();
       ctx.on = events.on.bind(events);
-      service = new WechatPadService({ ctx, config });
+      service = new ImService({ ctx, factories, config });
       await service.start();
     },
   };
@@ -154,7 +156,7 @@ test('group flow: @others stays silent, saved context reaches the next @bot afte
   f.values.delay = 0;
   f.pushGroup('room@chatroom', 'alice', '@Bob\u2005明天上午十点开会', ['wxid_bob']);
   f.pushGroup('other@chatroom', 'mallory', '@Bob\u2005不应保存的其他群消息', ['wxid_bob']);
-  const contextPath = join(f.testHome, 'wechatpad', 'group-context.json');
+  const contextPath = join(f.testHome, 'mek-im', 'group-context.json');
   await until(async () => {
     try { return (await readFile(contextPath, 'utf8')).includes('明天上午十点'); }
     catch { return false; }
@@ -202,7 +204,7 @@ test('message flow: rapid messages merge, queued submissions retain earlier unse
   await until(() => f.sent.length >= 2);
   assert.match(f.sent.map(row => row.TextContent).join('\n'), /reply-1[\s\S]*reply-2/);
   await assert.rejects(
-    readFile(join(f.testHome, 'wechatpad', 'bindings.json')),
+    readFile(join(f.testHome, 'mek-im', 'bindings.json')),
     { code: 'ENOENT' },
   );
 });
@@ -256,7 +258,7 @@ test('sessions: reuse across reconnect and fresh plugin context after restart, i
     ['s1', 's1', 's1', 's1'],
   );
   assert.equal(
-    await readFile(join(f.testHome, 'wechatpad', 'bindings.json'), 'utf8'),
+    await readFile(join(f.testHome, 'mek-im', 'bindings.json'), 'utf8'),
     legacyFile,
   );
 });

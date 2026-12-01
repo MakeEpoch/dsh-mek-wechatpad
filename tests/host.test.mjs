@@ -2,20 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
 
-import { registerManagementRpc, RPC_ENDPOINT, RPC_PATH } from '../host/management-rpc.js';
-import { savePanelSettings, describeSettingsEntry, SettingsUnavailableError } from '../host/settings-bridge.js';
-import { resolveConfig } from '../host/config.js';
-import { buildPadWsUrl, unwrapPadFrame } from '../host/pad-feed.js';
-import { decodeMessage } from '../host/inbound.js';
-import { HarnessBridge, extractAssistantText } from '../host/harness.js';
-import { OutboundSender } from '../host/outbound.js';
+import { registerManagementRpc, RPC_ENDPOINT, RPC_PATH } from '../packages/dsh-mek-im-base/host/management-rpc.js';
+import { savePanelSettings, describeSettingsEntry, SettingsUnavailableError } from '../packages/dsh-mek-im-base/host/settings-bridge.js';
+import { resolveConfig } from '../packages/dsh-mek-im-base/host/config.js';
+import { buildPadWsUrl, unwrapPadFrame } from '../packages/dsh-mek-im-wechatpad/host/pad-feed.js';
+import { decodeMessage } from '../packages/dsh-mek-im-base/host/inbound.js';
+import { HarnessBridge, extractAssistantText } from '../packages/dsh-mek-im-base/host/harness.js';
+import { OutboundSender } from '../packages/dsh-mek-im-wechatpad/host/outbound.js';
 
 /** A Settings service double that records writes and reports one revision. */
 function fakeSettings() {
   const writes = [];
   return {
     writes,
-    describe: () => [{ ns: 'wechatpad', revision: 4, secrets: [{ path: ['token'], set: true }] }],
+    describe: () => [{ ns: 'mek-im-base', revision: 4, secrets: [{ path: ['token'], set: true }] }],
     update: async (ns, patch, revision) => { writes.push({ kind: 'update', ns, patch, revision }); },
     replace: async (ns, section, revision) => { writes.push({ kind: 'replace', ns, section, revision }); },
   };
@@ -27,7 +27,7 @@ function fakeCtx(overrides = {}) {
     fiber: { uid: 11 },
     get: (name) => {
       if (name === 'settings') return settings;
-      if (name === 'configEditor') return { entries: () => [{ id: 'wechatpad', options: { name: 'dsh-mek-wechatpad', config: {} }, fiber: { uid: 11 } }] };
+      if (name === 'configEditor') return { entries: () => [{ id: 'mek-im-base', options: { name: 'dsh-mek-im-base', config: {} }, fiber: { uid: 11 } }] };
       return undefined;
     },
     ...overrides,
@@ -60,7 +60,7 @@ test('management rpc: every method round-trips and unknown methods fail closed',
   const dispose = await registerManagementRpc({ ctx, service });
   assert.equal(typeof dispose, 'function');
   const post = async (body) => {
-    const response = await handler(new Request('http://127.0.0.1:3080/api/dsh-wechatpad', {
+    const response = await handler(new Request('http://127.0.0.1:3080/api/dsh-mek-im-base', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     }));
     const json = await response.json();
@@ -95,12 +95,12 @@ test('management rpc: every method round-trips and unknown methods fail closed',
   assert.deepEqual(service.calls.at(-1), {method:'renameGroup',groupKey:'pad-alice',name:'我的微信'});
 
   for (const method of ['bindings.list', 'bindings.clear']) {
-    assert.equal((await call(method)).error.code, 'wechatpad/unknown-method');
+    assert.equal((await call(method)).error.code, 'mek-im/unknown-method');
   }
 
   const unknown = await call('system.exec');
   assert.equal(unknown.ok, false);
-  assert.equal(unknown.error.code, 'wechatpad/unknown-method');
+  assert.equal(unknown.error.code, 'mek-im/unknown-method');
 
   const thrown = fakeService({ status: () => { throw new Error('boom'); } });
   const ctx2 = { connection: { fetch: { register: (route) => { handler = (message) => route.fetch(message); return () => {}; } } } };
@@ -113,7 +113,7 @@ test('management rpc: every method round-trips and unknown methods fail closed',
 test('panel settings: writes validate, drop unknown fields, and respect the revision', async () => {
   const { ctx, settings } = fakeCtx();
   await savePanelSettings({ ctx, patch: { baseUrl: 'http://127.0.0.1:9000', bogus: 'nope', token: '   ' }, expectedRevision: 4 });
-  assert.deepEqual(settings.writes.at(-1), { kind: 'update', ns: 'wechatpad', patch: { baseUrl: 'http://127.0.0.1:9000' }, revision: 4 });
+  assert.deepEqual(settings.writes.at(-1), { kind: 'update', ns: 'mek-im-base', patch: { baseUrl: 'http://127.0.0.1:9000' }, revision: 4 });
 
   await savePanelSettings({ ctx, patch: { token: 'secret-value' }, expectedRevision: 4 });
   assert.equal(settings.writes.at(-1).patch.token, 'secret-value', 'a provided secret is written');
@@ -126,7 +126,7 @@ test('panel settings: a missing Settings service is a coded, explainable failure
   const ctx = { fiber: { uid: 11 }, get: () => undefined };
   await assert.rejects(
     () => savePanelSettings({ ctx, patch: { baseUrl: 'http://x' } }),
-    (error) => error instanceof SettingsUnavailableError && error.code === 'wechatpad/settings-unavailable',
+    (error) => error instanceof SettingsUnavailableError && error.code === 'mek-im/settings-unavailable',
   );
   assert.equal(describeSettingsEntry(ctx).readable, false);
 });
@@ -293,20 +293,20 @@ test('host entry: accepts the parsed Config dsh actually passes and mounts route
   // The Loader hands `apply` the *parsed* Config, whose volatile fields are
   // references; re-parsing it throws, and reading it without `.get()` produced a
   // "/[object Object]" route path. Both regressions must stay fixed.
-  const { apply, Config } = await import('../host/index.js');
+  const { apply, Config } = await import('../packages/dsh-mek-im-base/host/index.js');
   apply(ctx, Config({ token: 'fake-key', baseUrl: 'http://127.0.0.1:8059', receiveMode: 'webhook' }));
   await new Promise((resolve) => setTimeout(resolve, 120));
 
   assert.deepEqual(registered.routes, []);
   assert.deepEqual(registered.upgrades, []);
-  assert.deepEqual(registered.rpc, ['/api/dsh-wechatpad']);
+  assert.deepEqual(registered.rpc, ['/api/dsh-mek-im-base']);
   // Exercise the real entry -> PanelFacade -> service -> catalog path. A
   // dispatcher-only service double cannot catch a missing facade method.
-  const { conversationCatalogFor } = await import('../host/conversations.js');
+  const { conversationCatalogFor } = await import('../packages/dsh-mek-im-base/host/conversations.js');
   const catalog = conversationCatalogFor(ctx);
   await catalog.register('host-entry-rename', { provider: 'pad', chatId: 'host-entry-peer' });
   const groupKey = (await catalog.list()).items.find(row => row.sessionId === 'host-entry-rename').groupKey;
-  const response = await managementRoute.fetch(new Request('http://127.0.0.1:3080/api/dsh-wechatpad', {
+  const response = await managementRoute.fetch(new Request('http://127.0.0.1:3080/api/dsh-mek-im-base', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'client-request', rpcId: 'entry-rename', method: RPC_ENDPOINT,
       payload: { method: 'conversations.renameGroup', payload: { groupKey, name: '入口改名验证' } } }),
@@ -318,7 +318,7 @@ test('host entry: accepts the parsed Config dsh actually passes and mounts route
 });
 
 test('push transport reports connection state so the panel is not stuck on idle', async () => {
-  const { PushTransport } = await import('../host/transport.js');
+  const { PushTransport } = await import('../packages/dsh-mek-im-wechatpad/host/transport.js');
   const states = [];
   let emit;
   const transport = new PushTransport({

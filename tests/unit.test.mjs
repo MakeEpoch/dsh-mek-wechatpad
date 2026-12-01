@@ -1,18 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Config, outboundTarget, resolveConfig, resolveDefaults, splitList, chatSettingsFor } from '../host/config.js';
-import { workspaceForChat } from '../host/wechatpad-service.js';
+import { Config, outboundTarget, resolveConfig, resolveDefaults, splitList, chatSettingsFor } from '../packages/dsh-mek-im-base/host/config.js';
+import { workspaceForChat } from '../packages/dsh-mek-im-base/host/im-service.js';
 import {
   applyPolicy, cleanupText, chunkText, decodeMessage, looksLikeMentionPush, parseAtUserList, stripReasoning,
-} from '../host/inbound.js';
-import { chalk } from '../host/outbound.js';
-import { DedupeWindow, parseFrame, reconnectDelay } from '../host/transport.js';
-import { extractAssistantText } from '../host/harness.js';
-import { WechatPadClient } from '../host/pad-api.js';
+} from '../packages/dsh-mek-im-base/host/inbound.js';
+import { chalk, replyChunks } from '../packages/dsh-mek-im-base/host/outbound.js';
+import { DedupeWindow } from '../packages/dsh-mek-im-base/host/dedupe-window.js';
+import { parseFrame, reconnectDelay } from '../packages/dsh-mek-im-wechatpad/host/transport.js';
+import { extractAssistantText } from '../packages/dsh-mek-im-base/host/harness.js';
+import { WechatPadClient } from '../packages/dsh-mek-im-wechatpad/host/pad-api.js';
 import {
   isEditableField, panelDefaults, panelReadModel, resolveSettingsEntry, savePanelSettings,
-} from '../host/settings-bridge.js';
+} from '../packages/dsh-mek-im-base/host/settings-bridge.js';
 
 /** Build a raw WechatPad payload the way the Pad actually pushes one. */
 function padMessage({ fromUser, toUser, content, msgType = 1, id = 'm1', atUsers }) {
@@ -167,6 +168,34 @@ test('reply shaping: chunks respect the limit and strip markdown and reasoning',
   assert.equal(stripReasoning('正常回答'), '正常回答');
 });
 
+test('iLink: a fenced block that fits moves intact to its own message', () => {
+  const code = ['```bash', '  # shell comment', 'cd /work', 'echo ok', '```'].join('\n');
+  const intro = '前言'.repeat(38);
+  assert.deepEqual(replyChunks(`${intro}\n\n${code}`, 100, { markdown: true }), [intro, code]);
+});
+
+test('iLink: oversized code keeps the language, indentation and blank lines in each message', () => {
+  const line = `  printf '%s' '${'x'.repeat(44)}'`;
+  const body = [line, '', '', line, line].join('\r\n') + '\r\n';
+  const opening = '```bash\r\n';
+  const chunks = replyChunks(opening + body + '```', 100, { markdown: true });
+  assert.equal(chunks.length, 3);
+  for (const message of chunks) {
+    assert.ok(message.length <= 100);
+    assert.ok(message.startsWith(opening));
+    assert.ok(message.endsWith('\r\n```'));
+  }
+  assert.equal(chunks.map(message => message.slice(opening.length, -3)).join(''), body);
+});
+
+test('iLink: a single overlong line is split without cutting a surrogate pair', () => {
+  const body = '𠮷'.repeat(125);
+  const chunks = replyChunks(['```', body, '```'].join('\n'), 101, { markdown: true });
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(message => message.length <= 101 && /^\x60{3}\n(?:𠮷)+\n\x60{3}$/u.test(message)));
+  assert.equal(chunks.map(message => message.slice(4, -4)).join(''), body);
+});
+
 test('transport: dedupe window stops replays but not distinct ids', () => {
   const window = new DedupeWindow({ limit: 3, ttlMs: 1000 });
   assert.equal(window.duplicate('a'), false);
@@ -191,12 +220,13 @@ test('OneBot HTTP: single endpoint, Bearer auth and correlated standard receipt'
     return Response.json({ status: 'ok', retcode: 0, data: { message_id: '9007199254740993', time: 1 }, message: '', echo: body.echo });
   });
   const client = new WechatPadClient({ baseUrl: 'http://pad.test', token: 'secret', wxid: 'bot' });
-  const result = await client.sendText('room@chatroom', 'hello');
+  const result = await client.sendText('room@chatroom', 'hello\n\nworld\nnext');
   assert.equal(result.ok, true); assert.equal(result.messageId, '9007199254740993');
   assert.equal(calls[0].url.pathname, '/'); assert.equal(calls[0].url.search, '');
   assert.equal(calls[0].options.headers.Authorization, 'Bearer secret');
   assert.deepEqual(calls[0].body.self, { platform: 'wechat', user_id: 'bot' });
   assert.equal(calls[0].body.params.group_id, 'room@chatroom');
+  assert.deepEqual(calls[0].body.params.message, [{ type: 'text', data: { text: 'hello\n\nworld\nnext' } }]);
 });
 
 test('OneBot failed action is authoritative and an uncertain send is not retried', async t => {
@@ -228,15 +258,15 @@ test('settings: read model hides the secret but reports its presence', () => {
 test('settings: entry lookup prefers own fiber, then the package name, then the patch id', () => {
   // A foreign entry whose fiber is not this plugin's must not win.
   const foreign = { fiber: { id: 'fiber-1' }, get: () => ({ entries: () => [{ id: 'other-entry', fiber: { id: 'fiber-2' } }] }) };
-  assert.equal(resolveSettingsEntry(foreign).ns, 'wechatpad');
+  assert.equal(resolveSettingsEntry(foreign).ns, 'mek-im-base');
 
   // The Loader hands out a runtime fiber object whose uid identifies the entry.
   const fiber = { id: 'fiber-1', uid: 7 };
   // Settings keys on `options.id`, never on `entry.id` (the include path).
-  const own = { fiber, get: () => ({ entries: () => [{ id: 'include:my-entry', options: { id: 'my-entry', name: 'dsh-mek-wechatpad' }, fiber: { uid: 7, state: 2 } }] }) };
+  const own = { fiber, get: () => ({ entries: () => [{ id: 'include:my-entry', options: { id: 'my-entry', name: 'dsh-mek-im-base' }, fiber: { uid: 7, state: 2 } }] }) };
   assert.equal(resolveSettingsEntry(own).ns, 'my-entry', 'the include path must not become the namespace');
 
-  const byName = { fiber: { id: 'fiber-1' }, get: () => ({ entries: () => [{ id: 'include:packed-entry', options: { id: 'packed-entry', name: 'dsh-mek-wechatpad' } }] }) };
+  const byName = { fiber: { id: 'fiber-1' }, get: () => ({ entries: () => [{ id: 'include:packed-entry', options: { id: 'packed-entry', name: 'dsh-mek-im-base' } }] }) };
   assert.equal(resolveSettingsEntry(byName).ns, 'packed-entry');
 });
 
@@ -311,13 +341,13 @@ test('settings read model: the sole service token is write-only', () => {
 });
 
 test('settings: bridge subscription settings are editable from the panel', async () => {
-  const { savePanelSettings } = await import('../host/settings-bridge.js');
+  const { savePanelSettings } = await import('../packages/dsh-mek-im-base/host/settings-bridge.js');
   const writes = [];
   const ctx = {
     fiber: { uid: 5 },
     get: (name) => (name === 'settings'
-      ? { describe: () => [{ ns: 'wechatpad', revision: 2 }], update: async (ns, patch) => writes.push({ ns, patch }) }
-      : { entries: () => [{ id: 'include:wechatpad', options: { id: 'wechatpad', name: 'dsh-mek-wechatpad' }, fiber: { uid: 5 } }] }),
+      ? { describe: () => [{ ns: 'mek-im-base', revision: 2 }], update: async (ns, patch) => writes.push({ ns, patch }) }
+      : { entries: () => [{ id: 'include:mek-im-base', options: { id: 'mek-im-base', name: 'dsh-mek-im-base' }, fiber: { uid: 5 } }] }),
   };
   await savePanelSettings({
     ctx,
@@ -325,7 +355,7 @@ test('settings: bridge subscription settings are editable from the panel', async
     expectedRevision: 2,
   });
   assert.deepEqual(writes[0], {
-    ns: 'wechatpad',
+    ns: 'mek-im-base',
     patch: { baseUrl: 'http://127.0.0.1:8062', wxid: 'wxid_fixture_bot', token: 'tok' },
   });
 });
@@ -494,14 +524,14 @@ test('settings: provider is validated and reaches the write', async () => {
   const makeCtx = () => ({
     fiber: { uid: 9 },
     get: (name) => (name === 'settings'
-      ? { describe: () => [{ ns: 'wechatpad', revision: 1 }], update: async (ns, patch) => writes.push({ ns, patch }) }
-      : { entries: () => [{ id: 'include:wechatpad', options: { id: 'wechatpad', name: 'dsh-mek-wechatpad' }, fiber: { uid: 9 } }] }),
+      ? { describe: () => [{ ns: 'mek-im-base', revision: 1 }], update: async (ns, patch) => writes.push({ ns, patch }) }
+      : { entries: () => [{ id: 'include:mek-im-base', options: { id: 'mek-im-base', name: 'dsh-mek-im-base' }, fiber: { uid: 9 } }] }),
   });
   await savePanelSettings({ ctx: makeCtx(), patch: { provider: 'weixin', weixinTyping: false }, expectedRevision: 1 });
   assert.deepEqual(writes.at(-1).patch, { provider: 'weixin', weixinTyping: false });
   // A typo is rejected before the Loader ever sees it.
   await assert.rejects(
-    () => savePanelSettings({ ctx: makeCtx(), patch: { provider: 'wechatpad' }, expectedRevision: 1 }),
+    () => savePanelSettings({ ctx: makeCtx(), patch: { provider: 'mek-im-base' }, expectedRevision: 1 }),
     /未知的接入方式/,
   );
 });

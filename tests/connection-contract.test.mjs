@@ -1,3 +1,4 @@
+import { createPadConnection } from '../packages/dsh-mek-im-wechatpad/host/pad.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
@@ -6,11 +7,11 @@ import {
   CONNECTION_IDS, DEFAULT_CAPABILITIES, DEFAULT_PROVIDER, OPTIONAL_MEMBERS, REQUIRED_MEMBERS,
   assertConnection, createConnection, isConnection, normalizeCapabilities, resolveProvider, safeSend,
   unavailableConnection, unsupportedFeature,
-} from '../host/connections/index.js';
+} from '../packages/dsh-mek-im-base/host/connections/index.js';
 import {
   OPTIONAL_MEMBERS as TYPES_OPTIONAL, REQUIRED_MEMBERS as TYPES_REQUIRED,
-} from '../host/connections/types.js';
-import { resolveConfig } from '../host/config.js';
+} from '../packages/dsh-mek-im-base/host/connections/types.js';
+import { resolveConfig } from '../packages/dsh-mek-im-base/host/config.js';
 
 describe('connection contracts', async () => {
 /**
@@ -159,14 +160,14 @@ test('selection: provider defaults to pad for a legacy profile', async () => {
   assert.equal(resolveProvider({ provider: ' WEIXIN ' }), 'weixin');
   assert.equal(resolveProvider(undefined), 'pad');
 
-  const connection = await createConnection(resolveConfig({ baseUrl: 'http://127.0.0.1:8059', token: 'k', wxid: 'bot' }));
+  const connection = await createConnection(resolveConfig({ baseUrl: 'http://127.0.0.1:8059', token: 'k', wxid: 'bot' }), { factoryFor: () => createPadConnection });
   assert.equal(connection.id, 'pad');
   assert.equal(connection.label, 'WechatPad');
   assert.equal(isConnection(connection), true);
 });
 
 test('selection: pad adapter declares the pad capabilities and fixed protocol facts', async () => {
-  const connection = await createConnection(resolveConfig({ receiveMode: 'webhook', token: 'k', wxid: 'bot' }));
+  const connection = await createConnection(resolveConfig({ receiveMode: 'webhook', token: 'k', wxid: 'bot' }), { factoryFor: () => createPadConnection });
   assert.deepEqual(connection.capabilities, { ...DEFAULT_CAPABILITIES, media: true });
   // The Pad cannot show typing, cannot bind by QR, and reports "unsupported".
   assert.equal(await connection.typing('wxid_a', true), false);
@@ -181,23 +182,23 @@ test('selection: pad adapter declares the pad capabilities and fixed protocol fa
   assert.equal(status.connected, false, 'not started yet');
 });
 
-test('selection: weixin is loaded through the injected importer', async () => {
+test('selection: uses the registered iLink factory', async () => {
   const seen = [];
   const fake = fakeConnection({ id: 'weixin', capabilities: { typing: true, nativeReply: true } });
   const connection = await createConnection({ provider: 'weixin' }, {
-    load: async (spec) => { seen.push(spec); return { createWeixinConnection: () => fake }; },
+    factoryFor: id => { seen.push(id); return () => fake; },
   });
-  assert.deepEqual(seen, [{ module: './weixin.js', export: 'createWeixinConnection' }]);
+  assert.deepEqual(seen, ['weixin']);
   assert.equal(connection.id, 'weixin');
   assert.equal(connection.capabilities.typing, true);
   assert.equal(isConnection(connection), true, 'the loaded adapter is validated, not trusted');
 });
 
-test('selection: an unknown provider degrades instead of throwing', async () => {
+test('selection: an unregistered provider degrades instead of throwing', async () => {
   const connection = await createConnection({ provider: 'telegram' });
   assert.equal(isConnection(connection), true, 'the fallback still satisfies the contract');
   assert.equal(connection.unavailable, true);
-  assert.match(connection.status().lastError, /未知的 provider/);
+  assert.match(connection.status().lastError, /未启用连接插件/);
   assert.equal(connection.status().connected, false);
 
   // It must be usable by the service: start reports the failure, send refuses.
@@ -212,30 +213,30 @@ test('selection: an unknown provider degrades instead of throwing', async () => 
   assert.equal((await connection.beginLogin()).supported, false);
 });
 
-test('selection: a weixin adapter that fails to import degrades and never throws', async () => {
+test('selection: a registered adapter that cannot initialize degrades and never throws', async () => {
   const logged = [];
   const connection = await createConnection({ provider: 'weixin' }, {
     logger: (level, message) => logged.push(`${level}:${message}`),
-    load: async () => { throw new Error('Cannot find module ./weixin.js'); },
+    factoryFor: () => () => { throw new Error('adapter startup failed'); },
   });
   assert.equal(isConnection(connection), true);
   assert.equal(connection.unavailable, true);
   // The concrete import failure reaches the panel's status verbatim.
-  assert.match(connection.status().lastError, /Cannot find module/);
+  assert.match(connection.status().lastError, /adapter startup failed/);
   assert.ok(logged.some((line) => line.startsWith('error:')), 'the loader failure is logged, not swallowed');
 });
 
-test('selection: an adapter module without the expected export degrades', async () => {
+test('selection: a missing registration degrades', async () => {
   const connection = await createConnection({ provider: 'weixin' }, {
-    load: async () => ({ somethingElse: () => fakeConnection({ id: 'weixin' }) }),
+    factoryFor: () => undefined,
   });
   assert.equal(connection.unavailable, true);
-  assert.match(connection.status().lastError, /未导出 createWeixinConnection/);
+  assert.match(connection.status().lastError, /未启用连接插件/);
 });
 
 test('selection: an adapter whose factory returns rubbish degrades via assertConnection', async () => {
   const connection = await createConnection({ provider: 'weixin' }, {
-    load: async () => ({ createWeixinConnection: () => ({ id: 'weixin', label: 'broken' }) }),
+    factoryFor: () => () => ({ id: 'weixin', label: 'broken' }),
   });
   assert.equal(connection.unavailable, true);
   assert.match(connection.status().lastError, /不符合 Connection 契约/);
@@ -243,7 +244,7 @@ test('selection: an adapter whose factory returns rubbish degrades via assertCon
 
 test('selection: an adapter whose factory throws degrades', async () => {
   const connection = await createConnection({ provider: 'weixin' }, {
-    load: async () => ({ createWeixinConnection: () => { throw new Error('缺失 bot token'); } }),
+    factoryFor: () => () => { throw new Error('缺失 bot token'); },
   });
   assert.equal(connection.unavailable, true);
   assert.match(connection.status().lastError, /缺失 bot token/);
@@ -271,7 +272,7 @@ test('selection: unavailableConnection exposes a full, inert contract', async ()
 // ── service 最小链路 ────────────────────────────────────────────────────────
 
 /** The smallest dsh context the service actually touches. */
-function fakeCtx() {
+function fakeCtx(replyText = 'reply-from-model') {
   const events = new Context();
   const prompts = [];
   const created = [];
@@ -299,7 +300,7 @@ function fakeCtx() {
         await events.emit('session/event', session, {type:'user/message',data:{source:{kind:'user',rpcId:args.request.requestId}}});
         await events.emit('session/event', session, {
           type: 'assistant/message',
-          data: { message: { content: [{ type: 'text', text: 'reply-from-model' }] } },
+          data: { message: { content: [{ type: 'text', text: replyText }] } },
         });
         await events.emit('session/event', session, {type:'turn/end',data:{turn:prompts.length}});
         return { accepted: true };
@@ -310,10 +311,10 @@ function fakeCtx() {
 }
 
 /** A service whose protocol is the supplied double, via the documented seam. */
-async function serviceWith(t, connection, config = {}) {
-  const { WechatPadService } = await import('../host/wechatpad-service.js');
-  const { ctx, prompts } = fakeCtx();
-  const service = new WechatPadService({
+async function serviceWith(t, connection, config = {}, replyText) {
+  const { ImService } = await import('../packages/dsh-mek-im-base/host/im-service.js');
+  const { ctx, prompts } = fakeCtx(replyText);
+  const service = new ImService({
     ctx,
     config: {
       baseUrl: 'http://127.0.0.1:8059',
@@ -340,6 +341,24 @@ test('service: the injected connection is the only transport it uses', async (t)
   assert.equal(service.status().provider, 'pad');
   assert.equal(service.status().connected, true);
 });
+
+for (const provider of ['weixin', 'pad']) {
+  test(`service: ${provider} delivers a multiline bash reply`, async (t) => {
+    const lines = ['cd /work', '', '', '  # keep this Bash comment', 'echo `date`'];
+    const reply = ['**运行命令**', '> 提示', '>', '下一段', '```bash', ...lines, '```', '结束。'].join('\n');
+    const connection = fakeConnection({ id: provider });
+    const { service } = await serviceWith(t, connection, { provider }, reply);
+    await connection.emit({
+      messageId: `markdown-${provider}`, chatId: `peer-${provider}`, senderId: `peer-${provider}`,
+      isGroup: false, text: '你好', msgType: 1, createdAt: Date.now(),
+    });
+    await until(() => service.status().messagesOut === 1, `the ${provider} reply`);
+    const send = connection.calls.find(call => call.method === 'send');
+    assert.equal(send.text, provider === 'weixin'
+      ? reply
+      : ['运行命令', '提示', '', '下一段', ...lines, '结束。'].join('\n'));
+  });
+}
 
 test('service: a message flows receive -> prompt -> model reply -> send', async (t) => {
   const connection = fakeConnection({ id: 'weixin', capabilities: { typing: true } });
@@ -513,10 +532,10 @@ test('service: a connection that throws on start() leaves the service alive', as
 });
 
 test('coexistence: both protocols receive the same chat/message id without sharing sessions or replies', async (t) => {
-  const { WechatPadService } = await import('../host/wechatpad-service.js');
+  const { ImService } = await import('../packages/dsh-mek-im-base/host/im-service.js');
   const { ctx, prompts } = fakeCtx();
   const connections = { pad: fakeConnection(), weixin: fakeConnection({ id: 'weixin' }) };
-  const service = new WechatPadService({ ctx, config: {
+  const service = new ImService({ ctx, config: {
     provider: 'pad', enabledProviders: ['pad', 'weixin'], token: 'fake-key', wxid: 'bot', dmPolicy: 'open', showProgress: false,
   }, createConnection: async (config) => connections[config.provider] });
   t.after(() => service.dispose());
@@ -542,30 +561,53 @@ test('coexistence: both protocols receive the same chat/message id without shari
   assert.equal(connections.weixin.calls.filter((call) => call.method === 'test').length, 1);
 });
 
-test('coexistence: legacy configs keep their channel, an explicit empty list closes both', async (t) => {
-  const { Config } = await import('../host/config.js');
-  assert.deepEqual(resolveConfig(Config({})).enabledProviders, ['pad']);
-  assert.deepEqual(resolveConfig(Config({ provider: 'weixin' })).enabledProviders, ['weixin']);
+test('coexistence: defaults enable installed connectors, an explicit empty list closes both', async (t) => {
+  const { Config } = await import('../packages/dsh-mek-im-base/host/config.js');
+  assert.deepEqual(resolveConfig(Config({})).enabledProviders, ['pad', 'weixin']);
+  assert.deepEqual(resolveConfig(Config({ provider: 'weixin' })).enabledProviders, ['pad', 'weixin']);
   assert.deepEqual(resolveConfig(Config({ enabledProviders: [] })).enabledProviders, []);
-  const { WechatPadService } = await import('../host/wechatpad-service.js');
+  const { ImService } = await import('../packages/dsh-mek-im-base/host/im-service.js');
   const { ctx } = fakeCtx(); let created = 0;
-  const service = new WechatPadService({ ctx, config: { enabledProviders: [] }, createConnection: async () => { created++; return fakeConnection(); } });
+  const service = new ImService({ ctx, config: { enabledProviders: [] }, factories: new Map([['pad', createPadConnection]]), createConnection: async () => { created++; return fakeConnection(); } });
   t.after(() => service.dispose()); await service.start();
   assert.equal(created, 0); assert.equal(service.status().connections.pad.phase, 'disabled');
 });
 
+test('connector registry: mounting and unmounting iLink leaves Pad running', async (t) => {
+  const { ImService } = await import('../packages/dsh-mek-im-base/host/im-service.js');
+  const { ctx } = fakeCtx();
+  const pad = fakeConnection();
+  const ilink = fakeConnection({ id: 'weixin' });
+  const factories = new Map([['pad', () => pad]]);
+  const service = new ImService({ ctx, factories, config: { token: 'test-key', wxid: 'test-bot' } });
+  t.after(() => service.dispose());
+
+  await service.start();
+  assert.deepEqual(service.status().installedProviders, ['pad']);
+  factories.set('weixin', () => ilink);
+  await service.refresh();
+  assert.equal(service.status().connections.weixin.connected, true);
+  factories.delete('weixin');
+  await service.refresh();
+  assert.deepEqual(service.status().installedProviders, ['pad']);
+  assert.equal(service.status().connections.weixin, undefined);
+  assert.equal(ilink.calls.filter(call => call.method === 'stop').length, 1);
+  assert.equal(pad.calls.filter(call => call.method === 'start').length, 1);
+  assert.equal(pad.calls.filter(call => call.method === 'stop').length, 0);
+});
+
 test('live settings: enabling and disabling iLink applies without plugin remount or Pad reconnect', async (t) => {
-  const { WechatPadService } = await import('../host/wechatpad-service.js');
+  const { ImService } = await import('../packages/dsh-mek-im-base/host/im-service.js');
   const { ctx } = fakeCtx();
   const config = { provider: 'pad', enabledProviders: ['pad'], token: 'test-key', wxid: 'bot' };
   const settings = {
-    describe: () => [{ ns: 'wechatpad', revision: 1, value: {} }],
+    describe: () => [{ ns: 'mek-im-base', revision: 1, value: {} }],
     update: async (_ns, patch) => { Object.assign(config, patch); },
   };
   ctx.get = (name) => name === 'settings' ? settings : undefined;
   const pad = fakeConnection();
   const bots = [];
-  const service = new WechatPadService({ ctx, config, createConnection: async (next) => {
+  const service = new ImService({ ctx, config, factories: new Map([['pad', createPadConnection], ['weixin', () => {}]]), createConnection: async (next) => {
     if (next.provider === 'pad') return pad;
     const bot = fakeConnection({ id: 'weixin' });
     bot.beginLogin = async () => ({ supported: true, ticket: 'new-login' });
@@ -573,7 +615,7 @@ test('live settings: enabling and disabling iLink applies without plugin remount
   } });
   t.after(() => service.dispose());
   await service.start();
-  await assert.rejects(service.beginLogin(), /先启用并保存/);
+  assert.equal((await service.beginLogin()).supported, false);
   await service.updateSettings({ enabledProviders: ['pad', 'weixin'] }, 1);
   assert.equal((await service.beginLogin()).ticket, 'new-login');
   assert.equal(service.status().connections.weixin.phase, 'connected');
@@ -592,10 +634,10 @@ test('live settings: enabling and disabling iLink applies without plugin remount
 });
 
 test('access isolation: QR bot accepts a peer that Pad whitelist rejects', async (t) => {
-  const { WechatPadService } = await import('../host/wechatpad-service.js');
+  const { ImService } = await import('../packages/dsh-mek-im-base/host/im-service.js');
   const { ctx, prompts } = fakeCtx();
   const connections = { pad: fakeConnection(), weixin: fakeConnection({ id: 'weixin' }) };
-  const service = new WechatPadService({ ctx, config: {
+  const service = new ImService({ ctx, config: {
     enabledProviders: ['pad', 'weixin'], token: 'test-key', wxid: 'bot', dmPolicy: 'allowlist',
     allowedUsers: ['only-pad-member'], selfWxid: 'pad-identity', showProgress: false,
   }, createConnection: async (config) => connections[config.provider] });

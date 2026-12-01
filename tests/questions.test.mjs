@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import { QuestionRelay, formatQuestion, parseQuestionAnswer } from '../host/questions.js';
+import { QuestionRelay, formatQuestion, parseQuestionAnswer } from '../packages/dsh-mek-im-base/host/questions.js';
 
 const question = {
   id: 'intent', header: '确认意图', question: '想让我做哪件事？',

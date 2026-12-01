@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
-import { WechatPadService } from '../host/wechatpad-service.js';
-import { conversationCatalogFor } from '../host/conversations.js';
+import { ImService } from '../packages/dsh-mek-im-base/host/im-service.js';
+import { conversationCatalogFor } from '../packages/dsh-mek-im-base/host/conversations.js';
 import {
   installOutboundArtifactTool,
   outboundArtifactRegistry,
-} from '../host/vendor/artifact.js';
+} from '../packages/dsh-mek-im-base/host/vendor/artifact.js';
 
 async function until(predicate) {
   const end = Date.now() + 3000;
@@ -111,7 +111,7 @@ async function fixture(t, settings = {}) {
     installOutboundArtifactTool(ctx);
     catalog = conversationCatalogFor(ctx);
     await catalog.ready;
-    service = new WechatPadService({
+    service = new ImService({
       ctx,
       config,
       logger: (level, text) => logs.push({ level, text }),

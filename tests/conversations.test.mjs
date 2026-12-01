@@ -6,7 +6,7 @@ import {
   ConversationCatalog,
   conversationSubject,
   cleanTitle,
-} from '../host/conversations.js';
+} from '../packages/dsh-mek-im-base/host/conversations.js';
 
 async function fixture(t) {
   const directory = await mkdtemp('/tmp/wxp-conversations-');

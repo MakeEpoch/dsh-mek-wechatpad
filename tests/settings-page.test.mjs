@@ -72,13 +72,13 @@ const connection = {
     async call(channel, endpoint, payload) {
       calls.push({ channel, endpoint, payload });
       assert.equal(channel, '/api', 'the panel must use the shared /api carrier');
-      assert.equal(endpoint, 'dsh-wechatpad', 'endpoint must not carry a leading slash');
+      assert.equal(endpoint, 'dsh-mek-im-base', 'endpoint must not carry a leading slash');
       const { method } = payload;
       if (method === 'settings.get') {
         if (describeBroken) {
-          return reply({ settings: saved, defaults: {}, entryId: 'wechatpad', revision: undefined, readable: false, reason: 'entry-not-projected' });
+          return reply({ settings: saved, defaults: {}, entryId: 'mek-im-base', revision: undefined, readable: false, reason: 'entry-not-projected' });
         }
-        return reply({ settings: saved, defaults: {}, entryId: 'wechatpad', revision: 3, readable: true });
+        return reply({ settings: saved, defaults: {}, entryId: 'mek-im-base', revision: 3, readable: true });
       }
       if (method === 'status.get') {
         return reply({ phase: 'connected', label: '已连接', since: Date.now(), lastError: '', receiveMode: 'websocket', baseUrl: saved.baseUrl, messagesIn: 2, messagesOut: 1, webhookUrl: '', connected: true, tokenConfigured: saved.tokenConfigured });
@@ -121,7 +121,7 @@ function makeContext() {
   };
 }
 
-const bundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+const bundle = readFileSync(new URL('../packages/dsh-mek-im-base/lib/client.js', import.meta.url), 'utf8');
 dom.window.__ModuleLoader__ = {
   load({ id, factory }) {
     loaderCall = { id };
@@ -139,7 +139,7 @@ dom.window.__ModuleLoader__ = {
 
 new Function('window', 'document', bundle)(dom.window, dom.window.document);
 
-assert.equal(loaderCall.id, 'dsh-mek-wechatpad');
+assert.equal(loaderCall.id, 'dsh-mek-im-base');
 assert.ok(dom.window.pluginExports.apply, 'the bundle must export apply');
 assert.deepEqual(dom.window.pluginExports.inject, ['slots', 'connection', 'locale']);
 
@@ -147,7 +147,7 @@ const dispose = dom.window.pluginExports.apply(makeContext());
 assert.equal(typeof dispose, 'function', 'apply must return its teardown');
 assert.equal(registrations.length, 1, 'exactly one settings section registers');
 assert.equal(registrations[0].options.name, 'settings.section');
-assert.equal(registrations[0].options.id, 'dsh-wechatpad');
+assert.equal(registrations[0].options.id, 'dsh-mek-im-base');
 
 const container = dom.window.document.getElementById('root');
 const root = ReactDOMClient.createRoot(container);

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
-import { BotLinks } from '../host/bot-links.js';
-import { installOutboundArtifactTool, outboundArtifactRegistry } from '../host/vendor/artifact.js';
+import { BotLinks } from '../packages/dsh-mek-im-base/host/bot-links.js';
+import { installOutboundArtifactTool, outboundArtifactRegistry } from '../packages/dsh-mek-im-base/host/vendor/artifact.js';
 
 async function until(predicate) {
   const deadline = Date.now() + 3000;

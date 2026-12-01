@@ -10,8 +10,9 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const packageRoot = fileURLToPath(new URL('../', import.meta.url));
-const loaderId = process.env.DSH_WECHATPAD_CLIENT_ID ?? 'dsh-mek-wechatpad';
+const packageDirectory = new URL('../packages/dsh-mek-im-base/', import.meta.url);
+const packageRoot = fileURLToPath(packageDirectory);
+const loaderId = 'dsh-mek-im-base';
 
 let esbuild;
 try {
@@ -53,6 +54,6 @@ ${bundled}
 });
 `;
 
-await mkdir(new URL('../lib/', import.meta.url), { recursive: true });
-await writeFile(new URL('../lib/client.js', import.meta.url), wrapped, 'utf8');
-console.log(`Built dsh client: ${Buffer.byteLength(wrapped)} bytes -> lib/client.js`);
+await mkdir(new URL('lib/', packageDirectory), { recursive: true });
+await writeFile(new URL('lib/client.js', packageDirectory), wrapped, 'utf8');
+console.log(`Built dsh client: ${Buffer.byteLength(wrapped)} bytes -> packages/dsh-mek-im-base/lib/client.js`);

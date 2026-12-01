@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, stat, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { WeixinConnection } from '../host/connections/weixin.js';
+import { WeixinConnection } from '../packages/dsh-mek-im-ilink/host/weixin.js';
 
 const until = async (fn) => {
   const end = Date.now() + 2500;

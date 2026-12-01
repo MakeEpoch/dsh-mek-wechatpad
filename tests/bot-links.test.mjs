@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BotLinks } from '../host/bot-links.js';
-import { createBotLinkSettings, linkConnectionState } from '../host/bot-link-settings.js';
-import { ChatDirectory } from '../host/chat-directory.js';
+import { BotLinks } from '../packages/dsh-mek-im-base/host/bot-links.js';
+import { createBotLinkSettings, linkConnectionState } from '../packages/dsh-mek-im-base/host/bot-link-settings.js';
+import { ChatDirectory } from '../packages/dsh-mek-im-base/host/chat-directory.js';
 import { readFile } from 'node:fs/promises';
 
 async function fixture(t) {

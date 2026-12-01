@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv } from 'node:crypto';
 import { createServer } from 'node:http';
-import { WechatPadClient } from '../host/pad-api.js';
-import { createWeixinApi } from '../host/weixin-api.js';
-import { WeixinConnection } from '../host/connections/weixin.js';
+import { WechatPadClient } from '../packages/dsh-mek-im-wechatpad/host/pad-api.js';
+import { createWeixinApi } from '../packages/dsh-mek-im-ilink/host/weixin-api.js';
+import { WeixinConnection } from '../packages/dsh-mek-im-ilink/host/weixin.js';
 import {
   mkdtemp,
   readFile,
@@ -17,19 +17,19 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
-import { stageMedia, safeName, fetchMedia } from '../host/media.js';
+import { stageMedia, safeName, fetchMedia } from '../packages/dsh-mek-im-base/host/media.js';
 import {
   weixinAttachments,
   weixinMediaKey,
   mediaUrl,
-} from '../host/weixin-media.js';
-import { padAttachments, isPendingPadFile } from '../host/pad-media.js';
-import { normalizeAudio, encodeVoice } from '../host/voice.js';
-import { decodeMessage } from '../host/inbound.js';
-import { MessageInbox } from '../host/message-inbox.js';
-import { WechatPadService } from '../host/wechatpad-service.js';
-import { installOutboundArtifactTool } from '../host/vendor/artifact.js';
-import { HarnessBridge } from '../host/harness.js';
+} from '../packages/dsh-mek-im-ilink/host/weixin-media.js';
+import { padAttachments, isPendingPadFile } from '../packages/dsh-mek-im-wechatpad/host/pad-media.js';
+import { normalizeAudio, encodeVoice } from '../packages/dsh-mek-im-base/host/voice.js';
+import { decodeMessage } from '../packages/dsh-mek-im-base/host/inbound.js';
+import { MessageInbox } from '../packages/dsh-mek-im-base/host/message-inbox.js';
+import { ImService } from '../packages/dsh-mek-im-base/host/im-service.js';
+import { installOutboundArtifactTool } from '../packages/dsh-mek-im-base/host/vendor/artifact.js';
+import { HarnessBridge } from '../packages/dsh-mek-im-base/host/harness.js';
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jshkAAAAASUVORK5CYII=',
   'base64',
@@ -360,7 +360,7 @@ test('dsh file-return tool snapshots and sends a file only through its own chat 
     },
     test: async () => ({ ok: true }),
   };
-  const service = new WechatPadService({
+  const service = new ImService({
     ctx,
     config: { provider: 'weixin', cwd: workspace, showProgress: false },
     createConnection: async () => connection,

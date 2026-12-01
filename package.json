@@ -1,46 +1,16 @@
 {
-  "name": "dsh-mek-wechatpad",
-  "version": "0.1.12",
-  "description": "WechatPad \u00b7 \u628a\u5fae\u4fe1\uff08WechatPad / iLink\uff09\u63a5\u5165 DeepSeek dsh\uff1a\u8bbe\u7f6e\u9762\u677f\u914d\u7f6e\uff0c\u5fae\u4fe1\u6d88\u606f\u9a71\u52a8\u771f\u5b9e dsh \u4f1a\u8bdd",
+  "name": "dsh-mek-im-workspace",
+  "version": "0.2.0",
+  "private": true,
   "type": "module",
-  "main": "./host/index.js",
-  "exports": {
-    ".": "./host/index.js",
-    "./client": "./lib/client.js",
-    "./package.json": "./package.json",
-    "./host/*": "./host/*"
-  },
-  "files": [
-    "host",
-    "lib",
-    "scripts",
-    "docs",
-    "tests",
-    "cordis.patch.yml",
-    "README.md",
-    "README.en.md",
-    "LICENSE"
+  "workspaces": [
+    "packages/*"
   ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "inject": [
-        "@deepseek-ai/dsh-client-connection",
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-primitives"
-      ]
-    }
-  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/*.test.mjs",
     "install:dsh:web": "node scripts/install-web.mjs",
-    "pack:check": "npm pack --dry-run",
+    "pack:check": "npm pack --workspaces --dry-run",
     "test:package": "node scripts/verify-package.mjs"
   },
   "engines": {
@@ -56,27 +26,5 @@
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "@deepseek-ai/dsh-home-paths": "0.2.2-alpha.2"
-  },
-  "license": "MIT",
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "*",
-    "@deepseek-ai/schemastery": "*",
-    "@deepseek-ai/dsh-home-paths": "*"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/schemastery": {
-      "optional": true
-    },
-    "@deepseek-ai/cordis": {
-      "optional": true
-    },
-    "@deepseek-ai/dsh-home-paths": {
-      "optional": true
-    }
-  },
-  "dependencies": {
-    "qrcode": "^1.5.4",
-    "silk-wasm": "^3.7.1",
-    "ws": "^8.18.3"
   }
 }

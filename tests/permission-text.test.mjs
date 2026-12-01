@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { permissionReason } from '../host/permission-text.js';
+import { permissionReason } from '../packages/dsh-mek-im-base/host/permission-text.js';
 
 function fixture(stream) {
   const calls = [], streams = [], logs = [];

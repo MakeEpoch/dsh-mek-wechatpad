@@ -1,5 +1,11 @@
 # WechatPad for dsh
 
+Install `dsh-mek-im-base` and either or both of `dsh-mek-im-wechatpad` and
+`dsh-mek-im-ilink` in the same DSH profile. The base owns the shared settings,
+conversation catalog, Bot links and delivery. Each connector starts and stops
+independently.
+
+
 Connects WeChat into DeepSeek Harness through WechatPad (wechatReal08). Messages become prompts in **real dsh Sessions**, so tools, approvals, history and subagents behave exactly as they do for a typed message; answers come back to the same chat. Everything is configured from the dsh settings page.
 
 This is a rewrite of hermes-agent's `hermes-plugin-wechatpad` (a Python platform adapter) against dsh 0.2.1-rc.2's plugin protocol: the Host owns the connection and scheduling, and the browser half contributes its page through the official `settings.section` slot.
@@ -77,7 +83,7 @@ MIT licensed.
 
 The right-side settings of a Main Bot or Bot group bind a WechatPad group to a Bot group, or a WeChat private chat to a Main Bot only. Requires the optional `mekBotBridge` v1 service (downstream Bot 0.2.9). Identity and chat-type restrictions are validated server-side on every use. Existing access and mention policies still apply. Unlinked chats retain their ordinary Sessions; removed or demoted targets fail without creating a fallback Session.
 
-Visible text replies are mirrored; hidden Bot turns, reasoning and user echoes are excluded. Linked private messages honor queue/interrupt settings; group messages queue; `/stop` targets the linked conversation. Approval, credentials and interactive cards remain in DSH. WeChat-originated Main Bot turns can return audio, images and files through `wechatpad_return_file` or host `present`; immutable snapshots go only to the originating connection/chat after a successful turn. Group files require explicit attachment links in visible posts. Web or mixed-origin turns cannot borrow this permission, and cancellation/unlink revokes delivery. Registration is queued, not delivered. Historical replay, cross-end card answers and the upstream eight-platform IM module remain outside scope. Links are atomically stored with a revision in `wechatpad/bot-links.json` and saved independently from connection settings.
+Visible text replies are mirrored; hidden Bot turns, reasoning and user echoes are excluded. Linked private messages honor queue/interrupt settings; group messages queue; `/stop` targets the linked conversation. Approval, credentials and interactive cards remain in DSH. WeChat-originated Main Bot turns can return audio, images and files through `wechatpad_return_file` or host `present`; immutable snapshots go only to the originating connection/chat after a successful turn. Group files require explicit attachment links in visible posts. Web or mixed-origin turns cannot borrow this permission, and cancellation/unlink revokes delivery. Registration is queued, not delivered. Historical replay, cross-end card answers and the upstream eight-platform IM module remain outside scope. Links are atomically stored with a revision in `mek-im/bot-links.json` and saved independently from connection settings.
 
 Choose either WechatPad or WeChat robot (iLink) and select a discovered user; send the connection a private message first, then refresh. Groups are selected from the Bot group settings and support WechatPad only. When Pad is connected, it looks up names for existing group candidates. Group names and IDs identify same-name groups; the last known name remains available offline. Known chat IDs and names are stored without message bodies or reply context tokens. The global WeChat Sessions settings now show a summary. The optional `wechatBotLinks` v1 service distinguishes missing/incompatible plugins, startup, disabled/unconfigured/signed-out connections, reconnecting, failures and readiness. Existing links survive disconnection; creating links requires a ready connection.
 

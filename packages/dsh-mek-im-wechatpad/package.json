@@ -1,0 +1,33 @@
+{
+  "name": "dsh-mek-im-wechatpad",
+  "version": "0.2.0",
+  "description": "DSH IM wechatpad connector",
+  "type": "module",
+  "main": "./host/index.js",
+  "exports": {
+    ".": "./host/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "host",
+    "cordis.patch.yml",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "dsh-mek-im-base": "^0.2.0"
+  },
+  "peerDependenciesMeta": {},
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

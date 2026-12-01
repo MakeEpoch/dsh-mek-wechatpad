@@ -81,7 +81,7 @@ window.__ModuleLoader__ = {
   },
 };
 vm.runInThisContext(
-  await readFile(new URL('../lib/client.js', import.meta.url), 'utf8'),
+  await readFile(new URL('../packages/dsh-mek-im-base/lib/client.js', import.meta.url), 'utf8'),
 );
 const h = React.createElement;
 const opened = [];

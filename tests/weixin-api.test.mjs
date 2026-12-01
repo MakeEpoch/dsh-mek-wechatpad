@@ -31,14 +31,14 @@ const {
   splitWeixinText,
   weixinMessageId,
   weixinMessageTimestampMs,
-} = await import('../host/weixin-api.js');
+} = await import('../packages/dsh-mek-im-ilink/host/weixin-api.js');
 const {
   WEIXIN_CONTEXT_TOKEN_LIMIT,
   WEIXIN_RECENT_OUTBOUND_LIMIT,
   WEIXIN_SEEN_MESSAGE_LIMIT,
   WeixinAccountState,
   WeixinStateError,
-} = await import('../host/weixin-state.js');
+} = await import('../packages/dsh-mek-im-ilink/host/weixin-state.js');
 
 const BASE = 'https://ilinkai.weixin.qq.com/';
 const TOKEN = 'bot-token-abc';
@@ -236,11 +236,12 @@ test('getUpdates 的非超时错误照常抛出并被分类', async () => {
 test('sendText 成功时携带 client_id 与文本项，且 context_token 原样带上', async () => {
   const { fetchImpl, calls } = fakeFetch([{ body: { ret: 0 } }]);
   const api = createWeixinApi({ fetchImpl });
+  const text = ['```bash', '  cd /work', '', '  echo ok', '```'].join('\n');
   const result = await api.sendText({
     baseUrl: BASE,
     token: TOKEN,
     toUserId: 'user-1',
-    text: '你好',
+    text,
     contextToken: 'ctx-1',
     runId: 'run-1',
   });
@@ -251,7 +252,7 @@ test('sendText 成功时携带 client_id 与文本项，且 context_token 原样
   assert.equal(msg.to_user_id, 'user-1');
   assert.equal(msg.message_type, 2);
   assert.equal(msg.message_state, 2);
-  assert.deepEqual(msg.item_list, [{ type: 1, text_item: { text: '你好' } }]);
+  assert.deepEqual(msg.item_list, [{ type: 1, text_item: { text } }]);
   assert.equal(msg.context_token, 'ctx-1');
   assert.equal(msg.run_id, 'run-1');
   assert.match(msg.client_id, /^dsh-wechatpad-[0-9a-f-]{36}$/);
@@ -460,7 +461,7 @@ test('extractWeixinReplyReference：文本引用、附件引用与兜底', () =>
 test('WeixinAccountState：原子写、权限与损坏文件回退', async () => {
   const botId = 'bot-atomic';
   const state = new WeixinAccountState(botId);
-  assert.equal(state.path, join(home, 'wechatpad', 'weixin-accounts', `${botId}.json`));
+  assert.equal(state.path, join(home, 'mek-im-ilink', 'accounts', `${botId}.json`));
 
   await state.load();
   await state.setSession('chat-1', 'session-1');
@@ -471,7 +472,7 @@ test('WeixinAccountState：原子写、权限与损坏文件回退', async () =>
   // 临时文件已 rename 掉，目录里只剩正式文件。
   const fileStat = await stat(state.path);
   assert.equal(fileStat.mode & 0o777, 0o600);
-  const dirStat = await stat(join(home, 'wechatpad', 'weixin-accounts'));
+  const dirStat = await stat(join(home, 'mek-im-ilink', 'accounts'));
   assert.equal(dirStat.mode & 0o777, 0o700);
 
   // 重新加载能读回原状态。
@@ -639,9 +640,9 @@ test('WeixinAccountState：seenMessageIds 裁剪到 1000 条，出站记录裁�
 });
 
 test('WeixinAccountState：load 遇到不可读路径抛状态错误', async () => {
-  await mkdir(join(home, 'wechatpad'), { recursive: true });
+  await mkdir(join(home, 'mek-im-base'), { recursive: true });
   // 用目录冒充状态文件，读取时得到 EISDIR 而非 ENOENT。
-  await mkdir(join(home, 'wechatpad', 'weixin-accounts', 'blocked.json'), { recursive: true });
+  await mkdir(join(home, 'mek-im-ilink', 'accounts', 'blocked.json'), { recursive: true });
   const state = new WeixinAccountState('blocked');
   await assert.rejects(state.load(), (error) => {
     assert.ok(error instanceof WeixinStateError);

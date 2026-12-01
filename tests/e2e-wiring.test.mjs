@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { WebSocketServer } from 'ws';
-import { createPadConnection } from '../host/connections/pad.js';
-import { resolveConfig } from '../host/config.js';
-import { registerManagementRpc } from '../host/management-rpc.js';
+import { createPadConnection } from '../packages/dsh-mek-im-wechatpad/host/pad.js';
+import { resolveConfig } from '../packages/dsh-mek-im-base/host/config.js';
+import { registerManagementRpc } from '../packages/dsh-mek-im-base/host/management-rpc.js';
 
 test('OneBot WS: account isolation, HTTP probe, shared token and standard messages', async t => {
   const calls = [];
@@ -61,11 +61,11 @@ test('management rpc channel is mounted on the connection carrier', async () => 
     reconnect: async () => ({ phase: 'connected' }),
   };
   const dispose = await registerManagementRpc({ ctx, service });
-  assert.equal(mounted.path, '/api/dsh-wechatpad');
-  const response = await mounted.fetch(new Request('http://127.0.0.1:3080/api/dsh-wechatpad', {
+  assert.equal(mounted.path, '/api/dsh-mek-im-base');
+  const response = await mounted.fetch(new Request('http://127.0.0.1:3080/api/dsh-mek-im-base', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ type: 'client-request', rpcId: 'r1', method: 'dsh-wechatpad', payload: { method: 'status.get', payload: {} } }),
+    body: JSON.stringify({ type: 'client-request', rpcId: 'r1', method: 'dsh-mek-im-base', payload: { method: 'status.get', payload: {} } }),
   }));
   const body = await response.json();
   assert.equal(body.result.ok, true);

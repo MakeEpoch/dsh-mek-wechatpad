@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
-import { NotificationRelay } from '../host/notifications.js';
-import { resolveConfig } from '../host/config.js';
+import { NotificationRelay } from '../packages/dsh-mek-im-base/host/notifications.js';
+import { resolveConfig } from '../packages/dsh-mek-im-base/host/config.js';
 
 const settle = () => new Promise(setImmediate);
 function fixture(t, send) {

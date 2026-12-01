@@ -1,3 +1,5 @@
+import { createPadConnection } from '../packages/dsh-mek-im-wechatpad/host/pad.js';
+const factories = new Map([['pad', createPadConnection]]);
 import { eventFromNative, actionReply, fakeProviderHttp } from './onebot-fixture.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import test, { describe } from 'node:test';
@@ -5,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { Context } from '@deepseek-ai/cordis';
-import { WechatPadService } from '../host/wechatpad-service.js';
+import { ImService } from '../packages/dsh-mek-im-base/host/im-service.js';
 
 describe('question delivery', async () => {
 /** Real local Bridge sockets with the production service and simulated DSH questions. */
@@ -88,7 +90,7 @@ for (const isGroup of [false, true]) {
       },
     };
     let mergeDelay = 0;
-    service = new WechatPadService({ ctx, config: {
+    service = new ImService({ ctx, factories, config: {
        baseUrl: baseUrl, token: 'test', wxid: 'wxid_bot',
       selfWxid: 'wxid_bot',
       messageMergeDelaySeconds: { get: () => mergeDelay },

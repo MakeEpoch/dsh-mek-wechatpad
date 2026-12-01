@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MessageInbox } from '../host/message-inbox.js';
+import { MessageInbox } from '../packages/dsh-mek-im-base/host/message-inbox.js';
 
 const message = (text, chatId = 'chat', senderId = 'alice') => ({ text, chatId, senderId });
 const drain = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
